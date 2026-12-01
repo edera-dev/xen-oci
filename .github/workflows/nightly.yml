@@ -17,6 +17,9 @@ jobs:
     - uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
       with:
         egress-policy: audit
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - name: List edera/* branches
       id: branches
       # Discovered rather than listed, so an edera/X.Y cut between runs is built
@@ -26,18 +29,26 @@ jobs:
       #
       # The ls-remote glob is not a filter: `*` spans slashes, so it also
       # returns edera/foo-bar and edera/experimental/vpci. Only X.Y is a
-      # maintained branch, so the shape is enforced here.
+      # maintained branch, so the shape is enforced here. A branch with no
+      # configs/X.Y in this repository cannot build, so it is skipped.
       run: |
         set -euo pipefail
-        branches="$(git ls-remote --heads https://github.com/edera-dev/xen.git 'refs/heads/edera/*' \
-          | sed 's#.*refs/heads/##' | grep -E '^edera/[0-9]+\.[0-9]+$' | sort -V)"
-        if [ -z "${branches}" ]; then
+        branches=()
+        for branch in $(git ls-remote --heads https://github.com/edera-dev/xen.git 'refs/heads/edera/*' \
+          | sed 's#.*refs/heads/##' | grep -E '^edera/[0-9]+\.[0-9]+$' | sort -V); do
+          if [ -f "configs/${branch#edera/}/amd64.defconfig" ] && [ -f "configs/${branch#edera/}/arm64.defconfig" ]; then
+            branches+=("${branch}")
+          else
+            echo "skipping ${branch}: no configs/${branch#edera/} in this repository"
+          fi
+        done
+        if [ "${#branches[@]}" -eq 0 ]; then
           echo "::error::no edera/* branches found in edera-dev/xen"
           exit 1
         fi
-        echo "${branches}"
+        printf '%s\n' "${branches[@]}"
         printf 'list=%s\n' \
-          "$(printf '%s\n' "${branches}" | jq -Rsc 'split("\n") | map(select(length > 0))')" \
+          "$(printf '%s\n' "${branches[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')" \
           >> "${GITHUB_OUTPUT}"
 
   build:
@@ -141,7 +152,7 @@ jobs:
         secret-envs: |
           sccache_conn=SCCACHE_AZURE_CONNECTION_STRING
         load: true
-        tags: sbom-scan-${{ matrix.component }}:latest
+        tags: sbom-scan-xen:latest
     - uses: anchore/sbom-action/download-syft@52542941bb775adef77f7a51ff5ea984e600fab8
       id: syft
     # Build CycloneDX SBOM without build dependencies
