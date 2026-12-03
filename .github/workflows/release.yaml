@@ -54,7 +54,24 @@ jobs:
 
     - name: Determine XEN_BRANCH
       id: branch
-      run: echo "name=edera/${{ matrix.release }}" >> "$GITHUB_OUTPUT"
+      # Release builds check out the commit recorded in
+      # configs/<release>/xen-commit rather than the branch tip, so a rebuild
+      # of the same release produces the same tree. Bump the file to pick up
+      # new commits on the edera/<release> branch. The Dockerfile fetches the
+      # value of XEN_BRANCH, which accepts a full 40-character commit SHA.
+      env:
+        RELEASE: ${{ matrix.release }}
+      run: |
+        set -euo pipefail
+        commit="$(tr -d '[:space:]' < "configs/${RELEASE}/xen-commit")"
+        if [[ ! "${commit}" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::configs/${RELEASE}/xen-commit must hold a full 40-character commit SHA"
+          exit 1
+        fi
+        {
+          echo "name=edera/${RELEASE}"
+          echo "commit=${commit}"
+        } >> "$GITHUB_OUTPUT"
 
     - name: configure sccache
       id: sccache
@@ -73,7 +90,7 @@ jobs:
         tags: ghcr.io/edera-dev/${{ matrix.component }}:${{ matrix.release }}
         build-args: |
           XEN_VERSION=${{ matrix.release }}
-          XEN_BRANCH=${{ steps.branch.outputs.name }}
+          XEN_BRANCH=${{ steps.branch.outputs.commit }}
           SCCACHE_AZURE_RW_MODE=${{ steps.sccache.outputs.rw-mode }}
         secret-envs: |
           sccache_conn=SCCACHE_AZURE_CONNECTION_STRING
@@ -97,7 +114,7 @@ jobs:
         # busts the layer cache and this rebuilds the world.
         build-args: |
           XEN_VERSION=${{ matrix.release }}
-          XEN_BRANCH=${{ steps.branch.outputs.name }}
+          XEN_BRANCH=${{ steps.branch.outputs.commit }}
           SCCACHE_AZURE_RW_MODE=${{ steps.sccache.outputs.rw-mode }}
         secret-envs: |
           sccache_conn=SCCACHE_AZURE_CONNECTION_STRING
