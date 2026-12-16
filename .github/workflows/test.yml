@@ -14,9 +14,10 @@ jobs:
     # Build exactly what nightly builds - both platforms, including the
     # QEMU-emulated aarch64 half - but publish nothing. The result stays in
     # the ephemeral buildkit cache; the check is that it builds, and the
-    # sccache stats in the log show the compile-cache health for the run's
-    # trust level (read-only for PRs, read-write on main, local-only for
-    # fork PRs without secrets).
+    # sccache stats in the log show the compile-cache health (read-only on
+    # every event here, local-only for fork PRs without secrets). The
+    # read-write credential lives in the sccache-rw environment, which only
+    # nightly and release reach, so no job a pull request runs can hold it.
     runs-on: ubuntu-latest
     name: oci build xen (no publish)
     steps:
@@ -52,6 +53,7 @@ jobs:
         connection-string-rw: ${{ secrets.SCCACHE_AZURE_CONNECTION_STRING }}
         connection-string-ro: ${{ secrets.SCCACHE_AZURE_CONNECTION_STRING_RO }}
         key-prefix: xen
+        trusted-events: none
     - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
       env:
         SCCACHE_AZURE_CONNECTION_STRING: ${{ steps.sccache.outputs.connection-string }}

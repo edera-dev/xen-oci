@@ -54,6 +54,8 @@ jobs:
   build:
     needs: discover
     runs-on: edera-large
+    # Holds the read-write cache credential; deploys from main only.
+    environment: sccache-rw
     strategy:
       fail-fast: false
       matrix:
