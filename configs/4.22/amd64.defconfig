@@ -4,7 +4,7 @@
 # CONFIG_ALTP2M is not set
 # CONFIG_VIRIDIAN is not set
 CONFIG_MEM_SHARING=y
-# CONFIG_SHADOW_PAGING is not set
+CONFIG_SHADOW_PAGING=y
 # CONFIG_TBOOT is not set
 # CONFIG_X86_PSR is not set
 # CONFIG_XEN_GUEST is not set
